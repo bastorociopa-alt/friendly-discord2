@@ -557,7 +557,7 @@ body{background-color:#07130f!important;background-image:radial-gradient(ellipse
   <section class="squ-card" id="fdSquishiCreator">
    <h2>✨ Crear un Squishi</h2>
    <p class="small">La creación y publicación están reservadas a Oscar y Liam.</p>
-   <div class="squ-field"><label for="fdSquishiImage">IMAGEN DEL SQUISHI</label><input id="fdSquishiImage" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"><span class="small">PNG, JPG, GIF, WebP o AVIF · 10 MB (100 MB con Friendly Plus).</span></div>
+   <div class="squ-field"><label for="fdSquishiImage">IMAGEN DEL SQUISHI</label><input id="fdSquishiImage" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"><span class="small">PNG, JPG, GIF, WebP o AVIF · Hasta 10 MB sin Plus y 100 MB con Friendly Plus. La comprobación final se realiza en Cloudflare.</span></div>
    <div class="squ-preview" id="fdSquishiPreview"><span class="small">Tu criatura aparecerá aquí 🫧</span></div>
    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="fdSquishiTestToggle" type="button" disabled>▶ Probar antes de publicar</button><span class="small" id="fdSquishiTestHint">Pruébalo aquí primero: arrástralo y haz clic para ver su personalidad. No se sube nada.</span></div>
    <div class="squ-field"><label for="fdSquishiName">NOMBRE</label><input id="fdSquishiName" maxlength="40" placeholder="Ej. Slime de Fresa"></div>
@@ -1674,7 +1674,7 @@ $('fdFrameRaritySelect')?.addEventListener('change',()=>{const custom=$('fdFrame
 function fdFrameClear(){fdEditingFrameId=null;fdFrameReadyUpload=null;$('fdFrameFile').value='';if($('fdFrameGeneratedUrl'))$('fdFrameGeneratedUrl').value='';if($('fdFrameCopyUrlBtn'))$('fdFrameCopyUrlBtn').disabled=true;if($('fdFrameUploadStatus'))$('fdFrameUploadStatus').textContent='Selecciona una imagen para generar su enlace.';$('fdFrameImageUrl').value='';fdFrameSetPreview(null);$('fdFrameName').value='';$('fdFrameDesc').value='';fdFramePopulateRaritySelect();$('fdFramePrice').value='250';$('fdFramePrice').disabled=false;$('fdFrameWidth').value='120';$('fdFrameHeight').value='120';$('fdFrameX').value='0';$('fdFrameY').value='0';$('fdFrameOpacity').value='100';$('fdFrameEditorTitle').textContent='Nuevo marco · Beta';$('fdFramePublishBtn').textContent='🚀 Publicar marco';fdFrameUpdatePreview();fdFrameStatus('')}
 let fdFrameReadyUpload=null;
 async function fdFrameWorkerRequest(method,body,kind='frame',onProgress){if(!currentUser)throw Error('Inicia sesión en Friendly Discord antes de subir archivos.');const token=await currentUser.getIdToken(true);if(body instanceof Blob){return await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open(method,FD_FRAME_WORKER_URL,true);xhr.setRequestHeader('Authorization','Bearer '+token);xhr.setRequestHeader('X-FD-Kind',String(kind||'chat-files'));xhr.setRequestHeader('X-FD-Filename',encodeURIComponent(body.name||'friendly-upload'));xhr.setRequestHeader('Content-Type',body.type||'application/octet-stream');xhr.setRequestHeader('X-FD-Size',String(body.size));xhr.upload.onprogress=e=>{if(typeof onProgress==='function'&&e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100),e.loaded,e.total)};xhr.onerror=()=>reject(Error('Falló la conexión con Cloudflare. Comprueba la URL y el despliegue del Worker.'));xhr.onload=()=>{let result={};try{result=xhr.responseText?JSON.parse(xhr.responseText):{}}catch{result={error:xhr.responseText||'Respuesta no válida del Worker.'}}if(xhr.status<200||xhr.status>=300||!result.ok)reject(Error(result.error||('Cloudflare respondió HTTP '+xhr.status+'.')));else resolve(result)};xhr.send(body)})}const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};let response;try{response=await fetch(FD_FRAME_WORKER_URL,{method,headers,body:JSON.stringify(body||{}),mode:'cors',cache:'no-store'})}catch(e){throw Error('Falló la conexión con Cloudflare: '+(e?.message||'error de red')+'.')}const raw=await response.text();let result={};try{result=raw?JSON.parse(raw):{}}catch{result={error:raw.slice(0,500)||'Respuesta no válida del Worker.'}}if(!response.ok||!result.ok){let message=result.error||('Cloudflare respondió HTTP '+response.status+'.');if(/SUPABASE_SERVICE_ROLE_KEY|SUPABASE_URL|supabase/i.test(message))message='El Worker que está publicado todavía es la versión antigua de Supabase. Sustituye su código por FRIENDLY-DISCORD-GITHUB-WORKER-V14.js y vuelve a desplegarlo. No borres los archivos antiguos.';throw Error(message)}return result;}
-window.fdUploadToFriendlyGitHub=async function(file,folder='music'){const kinds={'music':'music','music-covers':'music-cover','mods':'mod','mod-covers':'mod-cover','squishis':'squishi'};const kind=kinds[String(folder||'').toLowerCase()];if(!kind)throw Error('Carpeta no permitida: '+String(folder||'(vacía)'));const isImage=kind!=='music';const normalMax=kind==='music'?15*1024*1024:10*1024*1024;const maxSize=fdCategoryUploadLimit(normalMax);if(!file||file.size<=0||file.size>maxSize)throw Error('El archivo supera el límite de '+fdCategoryUploadLabel(normalMax)+'.');const allowedExtension=isImage?/\.(png|jpe?g|gif|webp|avif)$/i:/\.(mp3|ogg)$/i;if(!allowedExtension.test(file.name||''))throw Error(isImage?'Formato no permitido. Usa PNG, JPG, GIF, WEBP o AVIF.':'Formato no permitido. Usa MP3 u OGG.');const result=await fdFrameWorkerRequest('POST',file,kind);if(!result.url)throw Error('Cloudflare no devolvió una URL pública para el archivo.');return{url:result.url,path:result.path||'',size:result.size||file.size,type:result.type||file.type||''};};
+window.fdUploadToFriendlyGitHub=async function(file,folder='music'){const kinds={'music':'music','music-covers':'music-cover','mods':'mod','mod-covers':'mod-cover','squishis':'squishi'};const kind=kinds[String(folder||'').toLowerCase()];if(!kind)throw Error('Carpeta no permitida: '+String(folder||'(vacía)'));const isImage=kind!=='music';const normalMax=kind==='music'?15*1024*1024:10*1024*1024;const maxSize=kind==='squishi'?100*1024*1024:fdCategoryUploadLimit(normalMax);if(!file||file.size<=0||file.size>maxSize)throw Error('El archivo supera el límite de '+fdCategoryUploadLabel(normalMax)+'.');const allowedExtension=isImage?/\.(png|jpe?g|gif|webp|avif)$/i:/\.(mp3|ogg)$/i;if(!allowedExtension.test(file.name||''))throw Error(isImage?'Formato no permitido. Usa PNG, JPG, GIF, WEBP o AVIF.':'Formato no permitido. Usa MP3 u OGG.');const result=await fdFrameWorkerRequest('POST',file,kind);if(!result.url)throw Error('Cloudflare no devolvió una URL pública para el archivo.');return{url:result.url,path:result.path||'',size:result.size||file.size,type:result.type||file.type||''};};
 async function fdFrameUploadViaWorker(file,onProgress){if(!currentUser)throw Error('No hay una sesión iniciada.');if(!file||file.size<=0||file.size>fdCategoryUploadLimit(MAX_FILE))throw Error('El marco supera el límite de '+fdCategoryUploadLabel(MAX_FILE)+'.');if(typeof onProgress==='function')onProgress(0,0,file.size);const result=await fdFrameWorkerRequest('POST',file,'frame',onProgress);if(typeof onProgress==='function')onProgress(100,file.size,file.size);return{path:result.path,url:result.url,file,size:result.size,type:result.type};}
 async function fdFrameUpload(file,id,onProgress){return fdFrameUploadViaWorker(file,onProgress)}
 async function fdFrameUploadDraft(file,onProgress){return fdFrameUploadViaWorker(file,onProgress)}
@@ -2213,6 +2213,25 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
  function sqEquip(item){const layer=sq('fdSquishiActiveLayer');if(!layer)return;layer.replaceChildren();if(!item)return;const img=document.createElement('img');img.className='fd-squishi-equipped';img.src=item.imageUrl||'';img.alt=item.name||'Squishi equipado';img.dataset.behavior=item.behavior||'slime';img.title=(item.name||'Squishi')+' · arrastra para mover y pulsa para estrujar';layer.append(img);let pos=profile?.activeSquishiPosition;if(pos&&Number.isFinite(pos.x)&&Number.isFinite(pos.y)){img.style.left=pos.x+'px';img.style.top=pos.y+'px'}let drag=null,moved=false;img.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();const r=img.getBoundingClientRect();drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top,id:e.pointerId};moved=false;img.setPointerCapture?.(e.pointerId)});img.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;const maxX=Math.max(0,innerWidth-img.offsetWidth),maxY=Math.max(0,innerHeight-img.offsetHeight);img.style.left=Math.max(0,Math.min(maxX,drag.left+dx))+'px';img.style.top=Math.max(0,Math.min(maxY,drag.top+dy))+'px'});const finish=async()=>{if(!drag)return;const didMove=moved;drag=null;if(didMove){profile.activeSquishiPosition={x:parseFloat(img.style.left)||0,y:parseFloat(img.style.top)||0};try{await saveCloudProfile()}catch(e){console.warn('No se pudo guardar la posición del Squishi',e)}}else sqAnimate(img,item.behavior)};img.addEventListener('pointerup',finish);img.addEventListener('pointercancel',()=>{drag=null});}
  window.fdSquishiEquip=async function(id){const item=sqItems.find(x=>x.id===id);if(!item)throw Error('No se encontró ese Squishi en tu inventario.');if(!currentUser||item.ownerUid!==currentUser.uid)throw Error('Este Squishi no está en tu inventario.');profile.activeSquishiId=id;profile.activeSquishiPosition=null;await saveCloudProfile();sqEquip(item);sqStatus('¡'+(item.name||'Squishi')+' equipado! Arrástralo y haz clic para estrujarlo.')};
  window.fdSquishiUnequip=async function(){profile.activeSquishiId=null;profile.activeSquishiPosition=null;await saveCloudProfile();sq('fdSquishiActiveLayer')?.replaceChildren()};
+ async function sqPurchase(item,button){
+  if(!currentUser)return sqStatus('Inicia sesión para comprar Squishis.',true);
+  if(!item||item.visibility!=='public'||item.published===false)return sqStatus('Este Squishi ya no está disponible.',true);
+  if(item.ownerUid===currentUser.uid)return sqStatus('Este Squishi ya está en tu inventario.');
+  const price=Math.max(0,Math.floor(Number(item.price)||0));
+  if(!confirm('¿Comprar «'+(item.name||'Squishi')+'» por '+price.toLocaleString('es-ES')+' Oscarinis?'))return;
+  const oldText=button?.textContent;if(button){button.disabled=true;button.textContent='Comprando…'}
+  try{
+   const token=await currentUser.getIdToken(true);
+   const response=await fetch(FD_FRAME_WORKER_URL.replace(/\/$/,'')+'/purchase-squishi',{method:'POST',mode:'cors',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({squishiId:item.id})});
+   const raw=await response.text();let result={};try{result=raw?JSON.parse(raw):{}}catch{result={error:raw.slice(0,400)||'Respuesta no válida del servidor.'}}
+   if(!response.ok||!result.ok)throw Error(result.error||('Cloudflare respondió HTTP '+response.status+'.'));
+   profile.storeBalance=Number(result.balance)||0;updateGamesBalance();
+   sqStatus(result.alreadyOwned?'Este Squishi ya estaba en tu inventario.':'¡Compra completada! «'+(item.name||'Squishi')+'» ya es tuyo. 🧸');
+   await sqRefresh();window.dispatchEvent(new Event('fd-inventory-data-updated'));
+   toast(result.alreadyOwned?'Squishi sincronizado con tu inventario.':'¡Squishi comprado! Se ha añadido a tu inventario. 🪙');
+  }catch(e){sqStatus('No se pudo comprar el Squishi: '+(e.message||e),true);console.error('[Friendly Squishis purchase]',e)}
+  finally{if(button){button.disabled=false;button.textContent=oldText||'🪙 Comprar'}}
+ }
  function sqCard(item,owner=false){
   const card=document.createElement('article');card.className='squ-item';
   const img=document.createElement('img');img.src=item.imageUrl||'';img.alt=item.name||'Squishi';img.loading='lazy';img.addEventListener('click',()=>sqAnimate(img,item.behavior));
@@ -2222,8 +2241,16 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
   const price=document.createElement('p');price.className='small';price.textContent=Number(item.price||0).toLocaleString('es-ES')+' Oscarinis';
   const tryBtn=document.createElement('button');tryBtn.className='btn';tryBtn.type='button';tryBtn.textContent='🫧 Estrujar';tryBtn.addEventListener('click',()=>sqAnimate(img,item.behavior));
   card.append(img,title,tag,desc,price,tryBtn);
-  if(owner){const del=document.createElement('button');del.className='btn';del.type='button';del.textContent='Eliminar';del.style.marginLeft='6px';del.addEventListener('click',()=>sqDelete(item));card.append(del)}
-  else{const buy=document.createElement('button');buy.className='btn';buy.type='button';buy.disabled=true;buy.title='La compra requiere activar la validación segura del servidor.';buy.textContent='🔒 Compra próximamente';card.append(buy)}
+  if(owner){
+   if(item.creatorUid===currentUser?.uid){const del=document.createElement('button');del.className='btn';del.type='button';del.textContent='Eliminar';del.style.marginLeft='6px';del.addEventListener('click',()=>sqDelete(item));card.append(del)}
+   else{const owned=document.createElement('span');owned.className='small';owned.textContent='🟢 En tu inventario';card.append(owned)}
+  }else if(item.ownerUid===currentUser?.uid){
+   const owned=document.createElement('button');owned.className='btn';owned.type='button';owned.disabled=true;owned.textContent='✓ Ya lo tienes';card.append(owned)
+  }else if(item.creatorUid===currentUser?.uid){
+   const yours=document.createElement('button');yours.className='btn';yours.type='button';yours.disabled=true;yours.textContent='✦ Tu creación';card.append(yours)
+  }else{
+   const buy=document.createElement('button');buy.className='btn primary';buy.type='button';buy.textContent='🪙 Comprar';buy.addEventListener('click',()=>sqPurchase(item,buy));card.append(buy)
+  }
   return card;
  }
  async function sqRefresh(){
@@ -2237,10 +2264,11 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
     getDocs(query(collection(db,'communitySquishis'),where('creatorUid','==',currentUser.uid))),
     getDocs(query(collection(db,'communitySquishis'),where('visibility','==','public')))
    ]);
-   const owned=mineSnap.docs.map(d=>({id:d.id,...d.data()}));
-   const publicItems=publicSnap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.published!==false);
+   const created=mineSnap.docs.map(d=>({id:d.id,...d.data()}));
+   const publicItems=publicSnap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.published===true||x.published===undefined);
+   const owned=[...created,...publicItems.filter(x=>x.ownerUid===currentUser.uid&&!created.some(o=>o.id===x.id))];
    sqItems=[...owned,...publicItems.filter(x=>!owned.some(o=>o.id===x.id))];
-   mine.replaceChildren();if(!owned.length){mine.innerHTML='<p class="small">Todavía no has creado Squishis.</p>'}else owned.forEach(x=>mine.append(sqCard(x,true)));
+   mine.replaceChildren();if(!owned.length){mine.innerHTML='<p class="small">Todavía no tienes Squishis. ¡Crea uno o compra uno en la tienda!</p>'}else owned.forEach(x=>mine.append(sqCard(x,true)));
    market.replaceChildren();if(!publicItems.length){market.innerHTML='<p class="small">Aún no hay Squishis públicos. ¡Puedes estrenar la tienda!</p>'}else publicItems.forEach(x=>market.append(sqCard(x,false)));
    const equipped=sqItems.find(x=>x.id===profile?.activeSquishiId&&x.ownerUid===currentUser.uid);if(equipped)sqEquip(equipped);else if(profile?.activeSquishiId){profile.activeSquishiId=null;sq('fdSquishiActiveLayer')?.replaceChildren()}
   }catch(e){mine.textContent='No se pudieron cargar tus Squishis: '+(e.message||e);market.textContent='No se pudo cargar la tienda. Comprueba las reglas de Firestore para communitySquishis.';console.warn('Friendly Squishis',e)}
@@ -2254,7 +2282,7 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
  sq('fdSquishiImage')?.addEventListener('change',e=>{
   const f=e.target.files?.[0];sqFile=f||null;if(sqPreviewUrl)URL.revokeObjectURL(sqPreviewUrl);sqPreviewUrl=null;
   if(!f){sq('fdSquishiPreview').innerHTML='<span class="small">Tu criatura aparecerá aquí 🫧</span>';if(sq('fdSquishiTestToggle'))sq('fdSquishiTestToggle').disabled=true;return}
-  if(!/^image\/(png|jpeg|webp|gif|avif)$/.test(f.type)||f.size>fdCategoryUploadLimit(10*1024*1024)){sqFile=null;e.target.value='';sqStatus('Formato no válido o archivo superior al límite permitido.',true);return}
+  if(!/^image\/(png|jpeg|webp|gif|avif)$/.test(f.type)||f.size>100*1024*1024){sqFile=null;e.target.value='';sqStatus('Formato no válido o archivo superior a 100 MB.',true);return}
   sqPreviewUrl=URL.createObjectURL(f);sq('fdSquishiPreview').innerHTML='';const img=document.createElement('img');img.src=sqPreviewUrl;img.alt='Vista previa del Squishi';img.dataset.behavior=sq('fdSquishiType').value;img.style.cssText='max-width:170px;max-height:170px;object-fit:contain;position:absolute;left:calc(50% - 85px);top:calc(50% - 85px);touch-action:none';sq('fdSquishiPreview').append(img);sqMakeDraggable(img,sq('fdSquishiPreview'));sq('fdSquishiTestToggle').disabled=false;sqStatus('Imagen lista. Puedes probarla sin subirla.'); 
  });
  sq('fdSquishiTestToggle')?.addEventListener('click',()=>{const stage=sq('fdSquishiPreview'),img=stage?.querySelector('img');if(!img)return;sqTestMode=!sqTestMode;stage.classList.toggle('is-testing',sqTestMode);sq('fdSquishiTestToggle').textContent=sqTestMode?'⏹ Terminar prueba':'▶ Probar antes de publicar';sq('fdSquishiTestHint').textContent=sqTestMode?'MODO PRUEBA ACTIVO · arrastra y haz clic en la imagen para probar su comportamiento. Nada se ha subido.':'Pruébalo aquí primero: arrástralo y haz clic para ver su personalidad. No se sube nada.';sqStatus(sqTestMode?'¡Modo prueba! Arrastra el Squishi y haz clic para estrujarlo.':'Prueba terminada. Cuando quieras, pulsa Crear Squishi para subirlo.');});
@@ -2267,7 +2295,7 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
   if(!Number.isSafeInteger(price)||price<0||price>1000000){sqStatus('El precio debe ser un número entero entre 0 y 1.000.000.',true);return}
   btn.disabled=true;
   try{
-   sqStatus('Subiendo imagen a GitHub…');
+   sqStatus('Subiendo imagen a GitHub… (hasta 100 MB con Friendly Plus)');
    const uploaded=await window.fdUploadToFriendlyGitHub(sqFile,'squishis');
    sqStatus('Guardando ficha en Friendly Discord…');
    await addDoc(collection(db,'communitySquishis'),{
@@ -2640,7 +2668,7 @@ if(auth)onAuthStateChanged(auth,async u=>{user=u;profile={};if(u){try{const snap
   const visibleFrames=[...frameMap.values()].sort((a,b)=>{const aid=a.id==='fdcal-frame-snowflake-2026-v2',bid=b.id==='fdcal-frame-snowflake-2026-v2';return aid===bid?0:aid?-1:1});
   let mods=[];try{mods=await window.FD_MOD_GET_INVENTORY?.()||[]}catch(e){console.warn('Inventario de mods:',e)}
   let music=[];try{music=await window.FD_MUSIC_GET_INVENTORY?.()||[]}catch(e){console.warn('Inventario de música:',e)}
-  let squishis=[];try{await window.fdSquishiRefresh?.();squishis=(window.fdSquishiItems?.()||[]).filter(x=>x.ownerUid===x.creatorUid && x.creatorUid===window.fdSquishiCurrentUid?.())}catch(e){console.warn('Inventario de Squishis:',e)}
+  let squishis=[];try{await window.fdSquishiRefresh?.();squishis=(window.fdSquishiItems?.()||[]).filter(x=>x.ownerUid===window.fdSquishiCurrentUid?.())}catch(e){console.warn('Inventario de Squishis:',e)}
   /* Si se disparan varios refrescos seguidos, solo el último puede dibujar tarjetas. */
   if(run!==renderVersion||!grid.isConnected)return;
   grid.replaceChildren();
