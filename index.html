@@ -2337,7 +2337,7 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
  const callMute=$('fdCallMute'), callCamera=$('fdCallCamera'), callScreen=$('fdCallScreen');
  remoteVideo?.addEventListener('loadedmetadata',()=>{if(remoteVideo.videoWidth>0)callOverlay.classList.add('fd-video-active')});
  remoteVideo?.addEventListener('emptied',()=>callOverlay.classList.remove('fd-video-active'));
- let fdPc=null,fdVideoSender=null,fdLocalStream=null,fdScreenStream=null,fdCallDoc=null,fdCallUnsub=null,fdIncomingUnsub=null,fdCandidateUnsubs=[],fdCallRole=null,fdMicOff=false,fdCameraOff=false,fdHandledCalls=new Set();
+ let fdPc=null,fdVideoSender=null,fdLocalStream=null,fdScreenStream=null,fdCallDoc=null,fdCallUnsub=null,fdIncomingUnsub=null,fdCandidateUnsubs=[],fdPendingIce=[],fdCallRole=null,fdMicOff=false,fdCameraOff=false,fdHandledCalls=new Set();
  const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
  const setCallState=t=>{if(callState)callState.textContent=t};
  let fdRingContext=null,fdRingTimer=null,fdRingOsc=null,fdRingGain=null;
@@ -2364,7 +2364,7 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
  const openCall=()=>{callOverlay.classList.add('fd-open');callOverlay.setAttribute('aria-hidden','false');callOverlay.classList.remove('fd-video-active');syncCallAvatars()};
  const closeCall=()=>{callOverlay.classList.remove('fd-open');callOverlay.setAttribute('aria-hidden','true')};
  const callName=()=>activeFriend?.name||activeFriend?.username||'tu amigo';
- function stopCallListeners(){if(fdCallUnsub){fdCallUnsub();fdCallUnsub=null}fdCandidateUnsubs.forEach(u=>{try{u()}catch{}});fdCandidateUnsubs=[]}
+ function stopCallListeners(){if(fdCallUnsub){fdCallUnsub();fdCallUnsub=null}fdCandidateUnsubs.forEach(u=>{try{u()}catch{}});fdCandidateUnsubs=[];fdPendingIce=[]}
  async function cleanCall(updateStatus=true){
   stopRingtone();stopCallListeners();
   if(fdScreenStream){fdScreenStream.getTracks().forEach(t=>t.stop());fdScreenStream=null}
@@ -2379,9 +2379,11 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
   return await navigator.mediaDevices.getUserMedia({audio:true,video:!!video});
  }
  function addIce(pc,callRef,side){pc.onicecandidate=async e=>{if(!e.candidate)return;try{await addDoc(collection(db,'calls',callRef.id,side),e.candidate.toJSON())}catch(err){console.warn('ICE candidate',err)}}}
- function listenIce(pc,callRef,side){const unsub=onSnapshot(collection(db,'calls',callRef.id,side),snap=>{snap.docChanges().forEach(async ch=>{if(ch.type!=='added')return;try{await pc.addIceCandidate(new RTCIceCandidate(ch.doc.data()))}catch(err){console.warn('ICE remote',err)}})});fdCandidateUnsubs.push(unsub)}
+ async function addRemoteIce(pc,candidate){try{await pc.addIceCandidate(new RTCIceCandidate(candidate))}catch(err){console.warn('ICE remote',err)}}
+ async function flushPendingIce(pc){const pending=fdPendingIce.splice(0);for(const candidate of pending)await addRemoteIce(pc,candidate)}
+ function listenIce(pc,callRef,side){const unsub=onSnapshot(collection(db,'calls',callRef.id,side),snap=>{snap.docChanges().forEach(ch=>{if(ch.type!=='added')return;const candidate=ch.doc.data();if(!pc.remoteDescription||!pc.remoteDescription.type)fdPendingIce.push(candidate);else void addRemoteIce(pc,candidate)})},err=>console.warn('ICE listener',err));fdCandidateUnsubs.push(unsub)}
  async function setupPeer(video,callRef,role){
-  fdLocalStream=await getMedia(video);localVideo.srcObject=fdLocalStream;fdPc=new RTCPeerConnection(rtcConfig);
+  fdPendingIce=[];fdLocalStream=await getMedia(video);localVideo.srcObject=fdLocalStream;fdPc=new RTCPeerConnection(rtcConfig);
   fdLocalStream.getAudioTracks().forEach(t=>fdPc.addTrack(t,fdLocalStream));
   fdVideoSender=fdPc.addTransceiver('video',{direction:'sendrecv'}).sender;
   if(video){const cam=fdLocalStream.getVideoTracks()[0];if(cam)await fdVideoSender.replaceTrack(cam)}
@@ -2401,9 +2403,11 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
    const callRef=doc(collection(db,'calls'));fdCallDoc=callRef;fdCallRole='caller';
    await setupPeer(video,callRef,'caller');
    const offer=await fdPc.createOffer();await fdPc.setLocalDescription(offer);
-   await setDoc(callRef,{fromUid:currentUser.uid,fromName:profile.name||currentUser.displayName||'Amigo',toUid:activeFriend.uid,toName:callName(),video:!!video,status:'ringing',offer:{type:offer.type,sdp:offer.sdp},createdAt:serverTimestamp()});
+   const recipientUid=String(activeFriend.uid||'').trim();
+   if(!recipientUid||recipientUid===String(currentUser.uid))throw new Error('El destinatario de la llamada no es válido. Abre el chat de Liam y vuelve a intentarlo.');
+   await setDoc(callRef,{fromUid:currentUser.uid,fromName:profile.name||currentUser.displayName||'Amigo',toUid:recipientUid,toName:callName(),pairId:activePairId,video:!!video,status:'ringing',offer:{type:offer.type,sdp:offer.sdp},createdAt:serverTimestamp(),createdAtMs:Date.now()});
    startRingtone();
-   fdCallUnsub=onSnapshot(callRef,async snap=>{const data=snap.data();if(!data)return;if(data.status==='rejected'){stopRingtone();setCallState('Llamada rechazada');setTimeout(()=>cleanCall(false),1200);return}if(data.status==='ended'){stopRingtone();setCallState('La llamada ha terminado');setTimeout(()=>cleanCall(false),700);return}if(data.answer&&fdPc?.signalingState==='have-local-offer'){stopRingtone();try{await fdPc.setRemoteDescription(new RTCSessionDescription(data.answer));setCallState('Respuesta recibida · conectando…')}catch(e){console.warn(e)}}});
+   fdCallUnsub=onSnapshot(callRef,async snap=>{const data=snap.data();if(!data)return;if(data.status==='rejected'){stopRingtone();setCallState('Llamada rechazada');setTimeout(()=>cleanCall(false),1200);return}if(data.status==='ended'){stopRingtone();setCallState('La llamada ha terminado');setTimeout(()=>cleanCall(false),700);return}if(data.answer&&fdPc?.signalingState==='have-local-offer'){stopRingtone();try{await fdPc.setRemoteDescription(new RTCSessionDescription(data.answer));await flushPendingIce(fdPc);setCallState('Respuesta recibida · conectando…')}catch(e){console.error('No se pudo aplicar la respuesta WebRTC',e);setCallState('Error al conectar: '+(e.message||e))}}});
   }catch(e){console.error(e);await cleanCall(false);toast('No se pudo iniciar la llamada: '+(e.message||e),true)}
  }
  async function acceptCall(){
@@ -2412,10 +2416,10 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
    const snap=await getDoc(ref);if(!snap.exists())throw new Error('La llamada ya no está disponible.');const data=snap.data();
    if(data.toUid!==currentUser?.uid||data.status!=='ringing')throw new Error('La llamada ya no está disponible.');
    fdCallDoc=ref;fdCallRole='callee';stopRingtone();openCall();setCallState('Conectando con '+(data.fromName||'tu amigo')+'…');
-   await setupPeer(!!data.video,ref,'callee');await fdPc.setRemoteDescription(new RTCSessionDescription(data.offer));
+   await setupPeer(!!data.video,ref,'callee');await fdPc.setRemoteDescription(new RTCSessionDescription(data.offer));await flushPendingIce(fdPc);
    const answer=await fdPc.createAnswer();await fdPc.setLocalDescription(answer);await updateDoc(ref,{answer:{type:answer.type,sdp:answer.sdp},status:'accepted'});
    fdCallUnsub=onSnapshot(ref,s=>{if(s.data()?.status==='ended'){setCallState('La llamada ha terminado');setTimeout(()=>cleanCall(false),700)}});
-  }catch(e){console.error(e);await cleanCall(false);toast('No se pudo aceptar: '+(e.message||e),true)}
+  }catch(e){console.error('Error al aceptar la llamada',e);stopRingtone();stopCallListeners();if(fdScreenStream){fdScreenStream.getTracks().forEach(t=>t.stop());fdScreenStream=null}if(fdLocalStream){fdLocalStream.getTracks().forEach(t=>t.stop());fdLocalStream=null}if(fdPc){try{fdPc.close()}catch{}fdPc=null}fdVideoSender=null;if(localVideo)localVideo.srcObject=null;if(remoteVideo)remoteVideo.srcObject=null;fdCallDoc=null;fdCallRole=null;callOverlay.dataset.incomingCall='';$('fdCallIncoming').classList.remove('show');closeCall();setCallState('No se pudo conectar: '+(e.message||e));toast('No se pudo aceptar: '+(e.message||e),true)}
  }
  async function rejectCall(){stopRingtone();const id=callOverlay.dataset.incomingCall;if(id){try{await updateDoc(doc(db,'calls',id),{status:'rejected',endedAt:serverTimestamp()})}catch(e){console.warn(e)}}$('fdCallIncoming').classList.remove('show');closeCall()}
  $('fdStartAudioCall')?.addEventListener('click',()=>startCall(false));$('fdStartVideoCall')?.addEventListener('click',()=>startCall(true));
@@ -2442,11 +2446,29 @@ $('fdAIDeleteChat')?.addEventListener('click',()=>{const c=fdAIActiveChat();if(!
    track.onended=async()=>{const cam=fdLocalStream?.getVideoTracks()[0];if(fdVideoSender)try{await fdVideoSender.replaceTrack(cam||null)}catch{}fdScreenStream=null;callScreen.textContent='🖥️ Compartir pantalla';setCallState('Compartir pantalla detenida')};
   }catch(e){if(fdScreenStream){fdScreenStream.getTracks().forEach(t=>t.stop());fdScreenStream=null}toast(e.message||'No se pudo compartir pantalla.',true)}
  });;
- // Listen for incoming one-to-one calls while signed in.
+ // Listen only for fresh calls addressed to this account. Ignore stale calls
+ // and any document whose sender is the signed-in user.
  onAuthStateChanged(auth,user=>{
-  if(fdIncomingUnsub){fdIncomingUnsub();fdIncomingUnsub=null}if(!user)return;
+  if(fdIncomingUnsub){fdIncomingUnsub();fdIncomingUnsub=null}
+  fdHandledCalls.clear();
+  if(!user)return;
   const q=query(collection(db,'calls'),where('toUid','==',user.uid),where('status','==','ringing'));
-  fdIncomingUnsub=onSnapshot(q,snap=>{snap.docChanges().forEach(ch=>{if(ch.type!=='added'||fdHandledCalls.has(ch.doc.id))return;fdHandledCalls.add(ch.doc.id);const d=ch.doc.data();if(fdCallDoc)return;callOverlay.dataset.incomingCall=ch.doc.id;startRingtone();$('fdCallIncomingText').textContent='📞 '+(d.fromName||'Tu amigo')+' te está llamando';$('fdCallIncoming').classList.add('show');openCall();setCallState(d.video?'Videollamada entrante':'Llamada de voz entrante');});},err=>console.warn('Incoming call listener',err));
+  fdIncomingUnsub=onSnapshot(q,snap=>{snap.docChanges().forEach(ch=>{
+   if(ch.type!=='added'||fdHandledCalls.has(ch.doc.id))return;
+   fdHandledCalls.add(ch.doc.id);
+   const d=ch.doc.data()||{};
+   const createdMs=Number(d.createdAtMs)||(d.createdAt?.toMillis?.()||0);
+   const ageMs=createdMs?Date.now()-createdMs:Infinity;
+   // Prevent old test calls from appearing as new incoming calls.
+   if(!d.fromUid||d.fromUid===user.uid||d.toUid!==user.uid||!d.offer||ageMs< -30000||ageMs>90000)return;
+   if(fdCallDoc||callOverlay.dataset.incomingCall)return;
+   callOverlay.dataset.incomingCall=ch.doc.id;
+   startRingtone();
+   $('fdCallIncomingText').textContent='📞 '+(d.fromName||'Tu amigo')+' te está llamando';
+   $('fdCallIncoming').classList.add('show');
+   openCall();
+   setCallState(d.video?'Videollamada entrante':'Llamada de voz entrante');
+  });},err=>console.warn('Incoming call listener',err));
  });
 }
 </script>
